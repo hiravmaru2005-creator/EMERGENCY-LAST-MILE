@@ -1,0 +1,12 @@
+target/
+*.class
+!.mvn/wrapper/maven-wrapper.jar
+*.log
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
