@@ -5,6 +5,7 @@ MULTI MODEL LOCALIZATION/
 ├── backend/                  # Spring Boot 3.x (Java 21) modular monolith
 │   ├── src/main/java/com/emergencylastmile/
 │   │   ├── admin/            # Report verification, rejection, approved graph updates
+│   │   ├── auth/             # Application-profile provisioning (/api/v1/auth/provision, /me)
 │   │   ├── common/           # Shared exceptions, response wrappers, validation utilities
 │   │   ├── config/           # Application and infrastructure configuration
 │   │   ├── graph/            # Nodes, edges, connectivity, accessibility, validation
@@ -15,6 +16,7 @@ MULTI MODEL LOCALIZATION/
 │   │   ├── pedestrian/       # Pedestrian routing and accessibility rules
 │   │   ├── reports/          # Blocked paths, dead ends, accessibility reports
 │   │   ├── response/         # Emergency response assignment and status tracking
+│   │   ├── security/         # Supabase JWT verification, roles/permissions, access policies
 │   │   └── vehicle/          # Vehicle profiles and vehicle-accessible routing
 │   └── src/main/resources/
 │       └── db/migration/     # Flyway PostgreSQL/PostGIS migrations

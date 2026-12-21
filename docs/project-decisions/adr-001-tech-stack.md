@@ -12,7 +12,7 @@ Emergency routing in dense informal settlements such as Dharavi requires separat
 
 - **Backend:** Java 21, Spring Boot 3.4.3, Spring Web, Spring Data JPA, Hibernate Spatial (`jts-core` SRID 4326), Flyway (`V1`–`V8`).
 - **Database:** Supabase PostgreSQL with PostGIS in the `extensions` schema (`ddl-auto: validate`).
-- **Security:** Default-deny RLS on all 14 `public` tables; Spring Boot handles JWT verification and role enforcement (`COMMUNITY_MEMBER`, `AMBULANCE_DRIVER`, `MEDICAL_RESPONDER`, `MAP_ADMINISTRATOR`).
+- **Security:** Default-deny RLS on all 14 `public` tables. Spring Boot (Spring Security OAuth2 Resource Server) verifies Supabase ES256 access tokens via JWKS and enforces application roles (`COMMUNITY_MEMBER`, `AMBULANCE_DRIVER`, `MEDICAL_RESPONDER`, `MAP_ADMINISTRATOR`) loaded from `app_users`, never from token claims (implemented in Phase 4A).
 - **Routing Implementation:** Custom Java Dijkstra and handoff selection in the modular monolith (no pgRouting for V1).
 
 ## Consequences

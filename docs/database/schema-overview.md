@@ -21,15 +21,18 @@ Defined in `backend/.env.example` (never commit real `.env` secrets or expose `s
 | `PORT` | Spring Boot HTTP server port | `8080` |
 | `SPRING_PROFILES_ACTIVE` | Optional Spring profile (e.g. `local`) | *(none)* |
 | `RUN_POSTGRES_INTEGRATION_TESTS` | Set to `true` to execute live PostgreSQL integration tests | *(unset / skipped)* |
+| `SUPABASE_ISSUER_URI` / `SUPABASE_JWKS_URI` | Supabase Auth token verification (required; see [authentication-and-authorization.md](../security/authentication-and-authorization.md)) | *(none, startup fails)* |
+| `SUPABASE_EXPECTED_AUDIENCE` | Required access-token audience | `authenticated` |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated exact frontend origins | *(none)* |
 
 ---
 
 ## 2. Security, RLS, and `app_users` Provisioning
 
 - **Row Level Security (RLS):** `V8` enables `ROW LEVEL SECURITY` on all 14 `public` tables with **zero permissive `anon` or `authenticated` policies** (default-deny for direct Supabase PostgREST access).
-- **Backend Database Role:** Spring Boot connects using the configured privileged PostgreSQL role (`DB_USERNAME`, e.g. `postgres` or a dedicated backend role with `BYPASSRLS`), allowing Flyway and Hibernate/JPA to operate while blocking direct client PostgREST access.
-- **Application Authorization:** Enabling RLS does not replace backend authorization. Spring Boot independently verifies Supabase Auth JWTs and enforces role permissions (`COMMUNITY_MEMBER`, `AMBULANCE_DRIVER`, `MEDICAL_RESPONDER`, `MAP_ADMINISTRATOR`) in Spring Security and backend services.
-- **`app_users` Provisioning:** `app_users.user_id` references `auth.users(id)` (`ON DELETE CASCADE`). No passwords are stored in `app_users`. A Supabase Auth account must exist before creating the application profile; backend onboarding provisions `COMMUNITY_MEMBER` profiles from the verified JWT `sub` claim, while `AMBULANCE_DRIVER`, `MEDICAL_RESPONDER`, and `MAP_ADMINISTRATOR` roles are assigned strictly by authorized administrators.
+- **Backend Database Role:** Spring Boot and Flyway currently share one privileged PostgreSQL role (`DB_USERNAME`, e.g. `postgres`), which bypasses RLS. This is temporary. The intended design (planned, not yet implemented) is a dedicated restricted runtime role with `NOBYPASSRLS` that owns no schema objects, with a separate migration account used only by Flyway.
+- **Application Authorization:** Enabling RLS does not replace backend authorization. Since Phase 4A, Spring Boot verifies Supabase Auth JWTs and enforces role permissions (`COMMUNITY_MEMBER`, `AMBULANCE_DRIVER`, `MEDICAL_RESPONDER`, `MAP_ADMINISTRATOR`) loaded from `app_users` on every request. Because the backend connects as the table owner (bypassing RLS), this is currently the only enforcement layer on the API path.
+- **`app_users` Provisioning:** `app_users.user_id` references `auth.users(id)` (`ON DELETE CASCADE`). No passwords are stored in `app_users`. A Supabase Auth account must exist before creating the application profile. `POST /api/v1/auth/provision` creates a `COMMUNITY_MEMBER` profile from the verified JWT `sub` claim using `INSERT … ON CONFLICT (user_id) DO NOTHING` (idempotent, race-safe, role hard-coded). `AMBULANCE_DRIVER`, `MEDICAL_RESPONDER` and `MAP_ADMINISTRATOR` are assigned only through the manual database-owner procedure in [authentication-and-authorization.md](../security/authentication-and-authorization.md). No schema change was required.
 
 ---
 
@@ -312,4 +315,42 @@ Stores authenticated community member incident reports (no patient names or medi
 ## 7. Known Limitations
 
 - Live Supabase PostgreSQL/PostGIS integration tests (`PostgresDatabaseIntegrationTest`) require `RUN_POSTGRES_INTEGRATION_TESTS=true` and live database credentials; they are skipped when no database is available.
-- Graph edge endpoint orientation relative to `source_node`/`target_node` coordinates is validated in the Java graph-publication validator using metric tolerance rather than rigid coordinate equality.
+- Graph edge endpoint orientation relative to `source_node`/`target_node` coordinates is not currently validated. A Java graph-publication validator (planned, not yet implemented) is intended to check it using metric tolerance rather than rigid coordinate equality.
+
+---
+
+## 8. Deployment & Verification Status (Phase 3F)
+
+*Recorded 2026-12-18 at Phase 3F closure.*
+
+### 8.1 TEST Environment Deployment — Verified
+
+| Item | Verified Result |
+|---|---|
+| Supabase project | `EMERGENCY-LAST-MILE-TEST` (isolated TEST project) |
+| PostgreSQL version | 17.12 |
+| PostGIS | Enabled in the `extensions` schema and verified (V1 prerequisite check passed) |
+| Connection mode | Supabase Session Pooler, port `5432`, `sslmode=require` |
+| Flyway migrations | `V1`–`V8` applied; all eight recorded in `flyway_schema_history` with `success = true` |
+| Application tables | All 14 tables independently verified in the Supabase dashboard |
+| `PostgresDatabaseIntegrationTest` | Passed against the live TEST database |
+| Hibernate `ddl-auto=validate` | Passed (entity mappings match the migrated schema) |
+| PostGIS spatial query | Passed (geography-cast metric distance) |
+| Constraint & trigger checks | Passed (CHECK, composite FK, partial unique index, immutability trigger, route-integrity trigger, deferred handoff-agreement trigger on a valid route) |
+| Maven regression suite (Phase 3F) | 14 tests, 0 failures, 0 errors, 0 skipped — `BUILD SUCCESS` |
+| Maven regression suite (Phase 4A, 2026-12-18) | 166 tests, 0 failures, 0 errors, 0 skipped, including both live PostgreSQL integration test classes (`PostgresDatabaseIntegrationTest`, `PostgresUserProvisioningIntegrationTest`) |
+| Production project (`EMERGENCY-LAST-MILE`) | **Not modified** |
+
+Integration-test fixture rows are created inside a single rolled-back test transaction (negative checks use explicit JDBC savepoints), so by design no test data persists. Flyway schema changes and `flyway_schema_history` **do** persist in TEST; later runs apply only pending migrations.
+
+### 8.2 Completion Boundaries
+
+| Area | Status |
+|---|---|
+| Database schema (`V1`–`V8`) on TEST | **Deployed and verified** |
+| Database schema on production | **Not deployed** — production was intentionally left untouched |
+| Dharavi geographical graph data (nodes, edges, landmarks, handoff points) | **Not yet populated or validated** — schema verification does not validate any real-world graph data |
+| Database security policies | **Unfinished** — RLS is enabled on all 14 tables with no policies (default-deny for PostgREST); role grants, the backend database role, and `flyway_schema_history` exposure have not been hardened |
+| Application authentication & authorization | **Foundation implemented in Phase 4A** (after this Phase 3F record): Supabase JWT verification, provisioning, four-role authorization. Business endpoints are not yet built. See [authentication-and-authorization.md](../security/authentication-and-authorization.md) |
+
+This verification establishes that the schema, constraints, triggers and PostGIS integration work on PostgreSQL 17 in Supabase. It does **not** establish that the application, its security model, its graph data, or the production database is ready.
